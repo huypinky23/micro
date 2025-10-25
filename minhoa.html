@@ -1,0 +1,731 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    margin: 10px;
+    background-color: #fafafa;
+  }
+
+  #plot {
+    width: 100%;
+    height: 60vh; /* tự điều chỉnh theo màn hình */
+  }
+
+  button {
+    margin: 5px;
+    padding: 10px;
+    font-size: 16px;
+    width: 100%;
+  }
+
+  #explanation {
+    margin-top: 10px;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  @media (min-width: 768px) {
+    button { width: auto; }
+    #plot { height: 500px; }
+  }
+</style>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Visualizer Kinh tế vi mô — Tổng hợp</title>
+<script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+<style>
+  :root{ --bg:#f6f8fb; --card:#fff; --accent:#2563eb; --danger:#dc2626; --muted:#4b5563; }
+  body{font-family:Inter,Arial,sans-serif;background:var(--bg);margin:0;padding:22px;color:#0f172a}
+  .wrap{max-width:1100px;margin:0 auto}
+  header{display:flex;align-items:center;gap:16px;margin-bottom:14px}
+  h1{margin:0;font-size:20px;color:var(--accent)}
+  .controls{display:grid;grid-template-columns:1fr 340px;gap:18px;align-items:start}
+  .card{background:var(--card);padding:14px;border-radius:10px;box-shadow:0 6px 18px rgba(15,23,42,0.06)}
+  .row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+  label{min-width:120px;color:var(--muted);font-size:14px}
+  input[type="text"], input[type="number"]{flex:1;padding:8px;border-radius:6px;border:1px solid #e6edf6}
+  select{padding:8px;border-radius:6px;border:1px solid #e6edf6}
+  .btn{background:var(--accent);color:#fff;padding:8px 12px;border-radius:8px;border:0;cursor:pointer}
+  .small{font-size:13px;color:var(--muted)}
+  #plot{width:100%;height:520px}
+  .explain{margin-top:12px;font-size:14px;line-height:1.5;color:#183152;background:linear-gradient(180deg,#f8fbff,#ffffff);padding:12px;border-radius:8px;border-left:4px solid #cfe0ff}
+  footer.note{margin-top:10px;font-size:13px;color:#475569}
+  @media(max-width:980px){ .controls{grid-template-columns:1fr} #plot{height:420px} }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Micro Visualizer — Minh họa & Giải thích (Cung/Cầu, Thuế, Ngoại tác, Độc quyền)</h1>
+      <div style="margin-left:auto" class="small">Nhập công thức (JS): ví dụ <code>30 - 2*Q</code>, <code>5 + Q</code></div>
+    </header>
+
+    <div class="controls">
+      <!-- Left: Graph -->
+      <div class="card">
+        <div style="display:flex;gap:10px;align-items:center;margin-bottom:8px">
+          <select id="modelSelect" onchange="onModelChange()">
+            <option value="market">Cung – Cầu (Market)</option>
+            <option value="tax">Thuế (Tax)</option>
+            <option value="externality">Ngoại tác (Externality)</option>
+            <option value="monopoly">Độc quyền (Monopoly)</option>
+          </select>
+          <button class="btn" onclick="renderCurrent()">Áp thay đổi</button>
+          <button style="margin-left:auto" onclick="resetDefaults()">Reset</button>
+        </div>
+
+        <div id="plot"></div>
+        <div id="explain" class="explain">Chọn mô hình và nhập hàm, sau đó nhấn "Áp thay đổi".</div>
+      </div>
+
+      <!-- Right: Inputs -->
+      <div>
+        <div class="card">
+          <h3 style="margin:0 0 8px 0">Tham số chung</h3>
+          <div class="row"><label>Hàm cầu P(Q):</label><input id="demandInput" type="text" value="30 - 2*Q"></div>
+          <div class="row"><label>Hàm cung / MPC P(Q):</label><input id="supplyInput" type="text" value="5 + Q"></div>
+
+          <hr style="border:none;border-top:1px solid #eef2f7;margin:10px 0">
+
+          <div id="taxControls">
+            <div class="row"><label>Thuế theo đơn vị t:</label><input id="taxInput" type="number" value="5" step="0.1"></div>
+            <div class="small">Thuế dịch supply lên: P_supply_after = P_supply + t</div>
+          </div>
+
+          <div id="extControls" style="display:none">
+            <div class="row"><label>Chi phí ngoại tác (per unit):</label><input id="extInput" type="number" value="5" step="0.1"></div>
+            <div class="small">MSC = MPC + external cost</div>
+          </div>
+
+          <div id="monopolyControls" style="display:none">
+            <div class="row"><label>Chi phí biên MC(Q):</label><input id="mcInput" type="text" value="5 + 0.5*Q"></div>
+            <div class="small">AC không cần nhập để minh hoạ MR-MC</div>
+          </div>
+
+          <hr style="border:none;border-top:1px solid #eef2f7;margin:10px 0">
+
+          <div class="small">Phạm vi Q hiển thị:</div>
+          <div class="row"><label>Q max:</label><input id="Qmax" type="number" value="30" min="5" step="1"></div>
+          <div style="height:8px"></div>
+          <div style="display:flex;gap:8px">
+            <button onclick="downloadPlot()">Tải ảnh (PNG)</button>
+            <button onclick="copyConfig()">Sao chép config</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h4 style="margin:0 0 6px 0">Ghi chú</h4>
+          <div class="small">Hàm nhập theo biến <code>Q</code>. Ví dụ: <code>30 - 2*Q</code>, <code>5 + 1.2*Q</code>.</div>
+          <div class="small" style="margin-top:6px">Nếu đồ thị lỗi — mở <kbd>F12</kbd> xem Console để biết lỗi công thức.</div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="note">Mô phỏng dựa trên khái niệm trong Mankiw — trực quan hoá CS, PS, Tax Revenue, DWL, External Cost, MR & MC.</footer>
+  </div>
+  <script>
+/* ========== Utility ========== */
+function makeFn(expr){
+  try { return new Function('Q', `return ${expr};`); }
+  catch(e){ throw new Error('Cú pháp hàm không hợp lệ: ' + expr); }
+}
+function solveEq(f,g,Qmax=+QmaxEl().value){
+  const step = Math.max(0.01, Qmax/300);
+  for(let q=0;q<=Qmax; q+=step){
+    if(Math.abs(f(q)-g(q))<1e-3) return {Q:q, P:(f(q)+g(q))/2};
+    // detect sign change
+    const v1 = f(q)-g(q);
+    const q2 = q+step;
+    const v2 = f(q2)-g(q2);
+    if(v1*v2<0){
+      const t = Math.abs(v1)/(Math.abs(v1)+Math.abs(v2));
+      const Q = q + t*(q2-q);
+      return {Q:Q, P:f(Q)};
+    }
+  }
+  return null;
+}
+function linspace(n, Qmax){
+  const arr=[];
+  for(let i=0;i<=n;i++) arr.push(i*(Qmax)/n);
+  return arr;
+}
+function integrateArray(xArr,yArr){
+  let s=0;
+  for(let i=0;i<xArr.length-1;i++){
+    const dx = xArr[i+1]-xArr[i];
+    s += 0.5*(yArr[i]+yArr[i+1])*dx;
+  }
+  return s;
+}
+function QmaxEl(){ return document.getElementById('Qmax'); }
+
+/* ========== Plot helper (single div) ========== */
+const plotId = 'plot';
+function plotUpdate(dataTraces, layout){
+  // use Plotly.react to update same div (no overplot)
+  Plotly.react(plotId, dataTraces, layout, {displayModeBar:true});
+}
+
+/* ========== Core rendering for models ========== */
+function renderMarket(){
+  const Qmax = +QmaxEl().value;
+  const n = 400;
+  const Q = linspace(n, Qmax);
+  const Pd = makeFn(document.getElementById('demandInput').value);
+  const Ps = makeFn(document.getElementById('supplyInput').value);
+
+  const PdY = Q.map(q=>Pd(q));
+  const PsY = Q.map(q=>Ps(q));
+  const eq = solveEq(Pd, Ps, Qmax) || {Q:0,P:0};
+
+  // CS polygon (from Q=0..Qeq)
+  const Qcs = Q.filter(q=>q<=eq.Q);
+  const csX = Qcs.concat(Qcs.slice().reverse());
+  const csY = Qcs.map(q=>Pd(q)).concat(Array(Qcs.length).fill(eq.P));
+  const csTrace = {
+    x: csX, y: csY, name: 'CS', fill:'toself', fillcolor:'rgba(37,99,235,0.18)', line:{width:0}, hoverinfo:'skip', showlegend:true
+  };
+
+  // PS polygon
+  const Qps = Q.filter(q=>q<=eq.Q);
+  const psX = Qps.concat(Qps.slice().reverse());
+  const psY = Qps.map(q=>Ps(q)).concat(Array(Qps.length).fill(eq.P));
+  const psTrace = {
+    x: psX, y: psY, name: 'PS', fill:'toself', fillcolor:'rgba(220,38,38,0.14)', line:{width:0}, hoverinfo:'skip', showlegend:true
+  };
+
+  const traceD = { x: Q, y: PdY, mode:'lines', name:'Demand (D)', line:{color:'#2563eb'} };
+  const traceS = { x: Q, y: PsY, mode:'lines', name:'Supply (S)', line:{color:'#dc2626'} };
+  const eqPoint = { x:[eq.Q], y:[eq.P], mode:'markers+text', name:'Equilibrium', text:[`E (${eq.Q.toFixed(2)}, ${eq.P.toFixed(2)})`], textposition:'top center', marker:{color:'#065f46',size:8} };
+
+  const traces = [traceD, traceS, csTrace, psTrace, eqPoint];
+  const layout = {
+    xaxis:{title:'Quantity (Q)',range:[0, Qmax]},
+    yaxis:{title:'Price (P)'},
+    legend:{orientation:'h'},
+    margin:{t:10}
+  };
+  plotUpdate(traces, layout);
+
+  // explanation
+  const CSval = integrateArray(Qcs, Qcs.map(q=>Pd(q)).concat().slice(0,Qcs.length)) ? integrateArray(Qcs, Qcs.map(q=>Pd(q))) - eq.P*eq.Q : integrateArray(Qcs, Qcs.map(q=>Pd(q))) - eq.P*eq.Q;
+  // simpler compute: integrate(Pd) - P*Q
+  let CS = 0, PS = 0;
+  if(Qcs.length>1){
+    const PdVals = Qcs.map(q=>Pd(q));
+    CS = integrateArray(Qcs, PdVals) - eq.P*eq.Q;
+    const PsVals = Qps.map(q=>Ps(q));
+    PS = eq.P*eq.Q - integrateArray(Qps, PsVals);
+  }
+  document.getElementById('explain').innerHTML = `<b>Market (Cung–Cầu)</b><br>Equilibrium: Q* = ${eq.Q.toFixed(2)}, P* = ${eq.P.toFixed(2)}.<br>Approx CS ≈ ${CS.toFixed(2)}, PS ≈ ${PS.toFixed(2)}.`;
+}
+
+function renderTax(){
+  const Qmax = +QmaxEl().value;
+  const n = 400;
+  const Q = linspace(n, Qmax);
+  const Pd = makeFn(document.getElementById('demandInput').value);
+  const Ps = makeFn(document.getElementById('supplyInput').value);
+  const t = +document.getElementById('taxInput').value;
+
+  const PsT = q => Ps(q) + t;
+  const PdY = Q.map(q=>Pd(q));
+  const PsY = Q.map(q=>Ps(q));
+  const PsTY = Q.map(q=>PsT(q));
+
+  const eq0 = solveEq(Pd, Ps, Qmax);
+  const eq1 = solveEq(Pd, PsT, Qmax);
+  if(!eq0 || !eq1){
+    document.getElementById('explain').innerText = 'Không tìm thấy cân bằng trong phạm vi Qmax. Thử tăng Q max hoặc kiểm tra hàm.';
+    plotUpdate([], {});
+    return;
+  }
+  const Q0 = eq0.Q, P0 = eq0.P;
+  const Q1 = eq1.Q, Pb = eq1.P, Pseller = Pb - t;
+
+  // Tax revenue polygon (rectangle): from Q=0..Q1, between Pseller and Pb
+  const rectX = [0, Q1, Q1, 0, 0];
+  const rectY = [Pseller, Pseller, Pb, Pb, Pseller];
+  const taxArea = { x:rectX, y:rectY, name:'Tax revenue', fill:'toself', fillcolor:'rgba(245,158,11,0.30)', line:{width:0}, hoverinfo:'skip' };
+
+  // DWL polygon: triangle between Q1 and Q0
+  const triX = [Q1, Q0, Q1, Q1];
+  const triY = [Pb, P0, Pseller, Pb];
+  const dwlArea = { x:triX, y:triY, name:'DWL', fill:'toself', fillcolor:'rgba(107,114,128,0.28)', line:{width:0}, hoverinfo:'skip' };
+
+  const traceD = { x:Q, y:PdY, mode:'lines', name:'Demand (D)', line:{color:'#2563eb'} };
+  const traceS = { x:Q, y:PsY, mode:'lines', name:'Supply (S)', line:{color:'#dc2626'} };
+  const traceST = { x:Q, y:PsTY, mode:'lines', name:`Supply + t (t=${t})`, line:{color:'#f59e0b',dash:'dash'} };
+
+  const eqPointBefore = { x:[Q0], y:[P0], mode:'markers', name:'Equilibrium before', marker:{color:'#065f46',size:6} };
+  const eqPointAfter = { x:[Q1], y:[Pb], mode:'markers+text', name:'Equilibrium after', text:[`E' (${Q1.toFixed(2)}, ${Pb.toFixed(2)})`], textposition:'top center', marker:{color:'#b45309',size:7} };
+
+  const traces = [traceD, traceS, traceST, taxArea, dwlArea, eqPointBefore, eqPointAfter];
+  const layout = { xaxis:{title:'Quantity (Q)',range:[0,Qmax]}, yaxis:{title:'Price (P)'}, legend:{orientation:'h'}, margin:{t:10} };
+  plotUpdate(traces, layout);
+
+  // compute CS/PS/TAX/DWL (approx)
+  const Qgrid1 = Q.filter(q=>q<=Q1);
+  const PdVals1 = Qgrid1.map(q=>Pd(q));
+  const PsVals1 = Qgrid1.map(q=>Ps(q));
+  const CS1 = integrateArray(Qgrid1, PdVals1) - Pb*Q1;
+  const PS1 = Pb*Q1 - integrateArray(Qgrid1, PsVals1);
+  const taxRev = t*Q1;
+  const Qgrid0 = Q.filter(q=>q<=Q0);
+  const CS0 = integrateArray(Qgrid0, Qgrid0.map(q=>Pd(q))) - P0*Q0;
+  const PS0 = P0*Q0 - integrateArray(Qgrid0, Qgrid0.map(q=>Ps(q)));
+  const DWL = (CS0 - CS1) + (PS0 - PS1) - taxRev;
+  document.getElementById('explain').innerHTML = `<b>Thuế t = ${t}</b><br>Before: Q=${Q0.toFixed(2)}, P=${P0.toFixed(2)}. After: Q=${Q1.toFixed(2)}, Pb=${Pb.toFixed(2)}, Pseller=${Pseller.toFixed(2)}.<br>Tax revenue ≈ ${taxRev.toFixed(2)}, DWL ≈ ${DWL.toFixed(2)}.`;
+}
+
+function renderExternality(){
+  const Qmax = +QmaxEl().value;
+  const n=400; const Q = linspace(n,Qmax);
+  const Pd = makeFn(document.getElementById('demandInput').value);
+  const MPC = makeFn(document.getElementById('supplyInput').value);
+  const ext = +document.getElementById('extInput').value;
+  const MSC = q => MPC(q) + ext;
+
+  const PdY = Q.map(q=>Pd(q)); const MPCY = Q.map(q=>MPC(q)); const MSCY = Q.map(q=>MSC(q));
+  const eqPriv = solveEq(Pd, MPC, Qmax);
+  const eqSoc = solveEq(Pd, MSC, Qmax);
+  if(!eqPriv || !eqSoc){ document.getElementById('explain').innerText='Không tìm thấy cân bằng trong phạm vi'; plotUpdate([],{}); return; }
+
+  // Draw lines + external cost area (vertical between MPC and MSC from Qsoc..Qpriv)
+  const traceMB = { x:Q, y:PdY, mode:'lines', name:'MB (Demand)', line:{color:'#2563eb'} };
+  const traceMPC = { x:Q, y:MPCY, mode:'lines', name:'MPC', line:{color:'#dc2626'} };
+  const traceMSC = { x:Q, y:MSCY, mode:'lines', name:'MSC', line:{color:'#16a34a',dash:'dash'} };
+
+  const xRect = [eqSoc.Q, eqPriv.Q, eqPriv.Q, eqSoc.Q, eqSoc.Q];
+  const yRect = [MPC(eqSoc.Q), MPC(eqPriv.Q), MSC(eqPriv.Q), MSC(eqSoc.Q), MPC(eqSoc.Q)];
+  const extArea = { x:xRect, y:yRect, name:'External cost', fill:'toself', fillcolor:'rgba(34,197,94,0.22)', line:{width:0}, hoverinfo:'skip' };
+
+  const traces = [traceMB, traceMPC, traceMSC, extArea];
+  const layout = { xaxis:{title:'Quantity (Q)',range:[0,Qmax]}, yaxis:{title:'Price / Cost'}, legend:{orientation:'h'}, margin:{t:10} };
+  plotUpdate(traces, layout);
+
+  document.getElementById('explain').innerHTML = `<b>External cost = ${ext}</b><br>Private Q = ${eqPriv.Q.toFixed(2)}, Social Q = ${eqSoc.Q.toFixed(2)}.<br>Chính phủ có thể áp thuế Pigouvian ≈ ${ext} để chuyển MPC → MSC.`;
+}
+
+function renderMonopoly(){
+  const Qmax = +QmaxEl().value;
+  const n=400; const Q = linspace(n,Qmax);
+  const Pd = makeFn(document.getElementById('demandInput').value);
+  const MC = makeFn(document.getElementById('mcInput').value || document.getElementById('supplyInput').value);
+
+  // compute MR numerically: TR = P(Q)*Q, MR = dTR/dQ
+  const PdY = Q.map(q=>Pd(q));
+  const TR = Q.map((q,i)=>PdY[i]*q);
+  const MR = TR.map((t,i)=> {
+    if(i===0) return (TR[1]-TR[0])/(Q[1]-Q[0]);
+    return (TR[i]-TR[i-1])/(Q[i]-Q[i-1]);
+  });
+  const MRtrace = { x:Q, y:MR, mode:'lines', name:'MR', line:{color:'#6d28d9',dash:'dash'} };
+  const Dtrace = { x:Q, y:PdY, mode:'lines', name:'Demand', line:{color:'#2563eb'} };
+  const MCtrace = { x:Q, y:Q.map(q=>MC(q)), mode:'lines', name:'MC', line:{color:'#dc2626'} };
+
+  // find monopoly quantity where MR = MC (approx)
+  let Qm=0, Pm=0, Qc=0, Pc=0;
+  for(let i=0;i<Q.length-1;i++){const v1 = MR[i]-MC(Q[i]);
+    const v2 = MR[i+1]-MC(Q[i+1]);
+    if(v1*v2<0){ const t = Math.abs(v1)/(Math.abs(v1)+Math.abs(v2)); Qm = Q[i]+t*(Q[i+1]-Q[i]); Pm = Pd(Qm); break; }
+  }
+  // competitive equilibrium where Demand = MC
+  for(let i=0;i<Q.length-1;i++){
+    const v1 = PdY[i]-MC(Q[i]);
+    const v2 = PdY[i+1]-MC(Q[i+1]);
+    if(v1*v2<0){ const t = Math.abs(v1)/(Math.abs(v1)+Math.abs(v2)); Qc = Q[i]+t*(Q[i+1]-Q[i]); Pc = Pd(Qc); break; }
+  }
+
+  // DWL area polygon
+  const dwlX = [Qm, Qc, Qc, Qm, Qm];
+  const dwlY = [MC(Qm), MC(Qc), Pc, Pm, MC(Qm)];
+  const dwlArea = { x:dwlX, y:dwlY, name:'DWL (Monopoly)', fill:'toself', fillcolor:'rgba(107,114,128,0.28)', line:{width:0}, hoverinfo:'skip' };
+
+  const traces = [Dtrace, MRtrace, MCtrace, dwlArea];
+  const layout = { xaxis:{title:'Quantity (Q)',range:[0,Qmax]}, yaxis:{title:'Price (P)'}, legend:{orientation:'h'}, margin:{t:10} };
+  plotUpdate(traces, layout);
+
+  document.getElementById('explain').innerHTML = `Monopoly: Qm=${Qm.toFixed(2)}, Pm=${Pm.toFixed(2)} | Competitive: Qc=${Qc.toFixed(2)}, Pc=${Pc.toFixed(2)}.<br>Tam giác xám là DWL do giảm sản lượng dưới mức cạnh tranh.`;
+}
+
+/* ========== Controller ========== */
+function onModelChange(){
+  const m = document.getElementById('modelSelect').value;
+  document.getElementById('taxControls').style.display = (m==='tax' ? 'block':'none');
+  document.getElementById('extControls').style.display = (m==='externality' ? 'block':'none');
+  document.getElementById('monopolyControls').style.display = (m==='monopoly' ? 'block':'none');
+}
+function renderCurrent(){
+  const m = document.getElementById('modelSelect').value;
+  try{
+    if(m==='market') renderMarket();
+    else if(m==='tax') renderTax();
+    else if(m==='externality') renderExternality();
+    else if(m==='monopoly') renderMonopoly();
+  }catch(err){
+    document.getElementById('explain').innerText = 'Lỗi: ' + err.message;
+    console.error(err);
+  }
+}
+function resetDefaults(){
+  document.getElementById('demandInput').value = '30 - 2*Q';
+  document.getElementById('supplyInput').value = '5 + Q';
+  document.getElementById('taxInput').value = 5;
+  document.getElementById('extInput').value = 5;
+  document.getElementById('mcInput').value = '5 + 0.5*Q';
+  renderCurrent();
+}
+function downloadPlot(){
+  Plotly.toImage(plotId, {format:'png',width:1200,height:700}).then(function(url){
+    const a = document.createElement('a'); a.href = url; a.download='plot.png'; a.click();
+  });
+}
+function copyConfig(){
+  const cfg = {
+    demand: document.getElementById('demandInput').value,
+    supply: document.getElementById('supplyInput').value,
+    tax: document.getElementById('taxInput').value,
+    ext: document.getElementById('extInput').value,
+    mc: document.getElementById('mcInput').value,
+    Qmax: document.getElementById('Qmax').value,
+    model: document.getElementById('modelSelect').value
+  };
+  navigator.clipboard?.writeText(JSON.stringify(cfg, null, 2));
+  alert('Đã copy cấu hình mẫu vào clipboard.');
+}
+
+/* ========== Init ========== */
+document.addEventListener('DOMContentLoaded', ()=>{ resetDefaults(); });
+</script>
+
+  <script>
+    const Q = Array.from({length: 51}, (_, i) => i);
+    
+    // Hàm vẽ lại đồ thị
+    function draw(model) {
+      let data = [];
+      let explain = "";
+
+      if (model === 'market') {
+        const D = Q.map(q => 100 - 2*q);
+        const S = Q.map(q => 20 + q);
+        const Qeq = (100 - 20) / (1 + 2);
+        const Peq = 20 + Qeq;
+
+        data = [
+          {x: Q, y: D, mode:'lines', name:'Cầu (D)', line:{color:'red'}},
+          {x: Q, y: S, mode:'lines', name:'Cung (S)', line:{color:'blue'}},
+          {
+            x:[0,Qeq,Qeq,0], y:[Peq,Peq,100,100],
+            fill:'toself', fillcolor:'rgba(255,0,0,0.2)',
+            line:{width:0}, name:'Thặng dư tiêu dùng (CS)'
+          },
+          {
+            x:[0,Qeq,Qeq,0], y:[20,20,Peq,Peq],
+            fill:'toself', fillcolor:'rgba(0,0,255,0.2)',
+            line:{width:0}, name:'Thặng dư sản xuất (PS)'
+          },
+          {x:[Qeq], y:[Peq], mode:'markers+text',
+           text:['Cân bằng (Qe, Pe)'], textposition:'top center',
+           marker:{color:'black', size:8}, name:'Cân bằng'}
+        ];
+
+        explain = `
+        <h3>Thị trường cạnh tranh</h3>
+        <p>Ở mức giá cân bằng <b>Pe</b> và lượng cân bằng <b>Qe</b>, 
+        thị trường đạt hiệu quả phân bổ: không ai có thể cải thiện mà không làm ai khác tệ đi.</p>
+        <ul>
+          <li><b>Đường Cầu (D):</b> thể hiện mức giá người tiêu dùng sẵn sàng trả.</li>
+          <li><b>Đường Cung (S):</b> thể hiện chi phí biên của nhà sản xuất.</li>
+          <li><b>Thặng dư tiêu dùng (CS)</b> và <b>thặng dư sản xuất (PS)</b> là tổng phúc lợi xã hội.</li>
+        </ul>`;
+      }
+
+      else if (model === 'tax') {
+        const D = Q.map(q => 100 - 2*q);
+        const S = Q.map(q => 20 + q);
+        const tax = 20;
+
+        // Cung sau thuế
+        const S_tax = Q.map(q => 20 + q + tax);
+        const Qeq = (100 - 20 - tax) / (1 + 2);
+        const Pb = 20 + Qeq + tax;
+        const Ps = 20 + Qeq;
+
+        data = [
+          {x: Q, y: D, mode:'lines', name:'Cầu (D)', line:{color:'red'}},
+          {x: Q, y: S, mode:'lines', name:'Cung (S)', line:{color:'blue'}},
+          {x: Q, y: S_tax, mode:'lines', name:'Cung sau thuế (S+tax)', line:{color:'orange', dash:'dot'}},
+          {
+            x:[0,Qeq,Qeq,0], y:[Ps,Pb,Pb,Ps],
+            fill:'toself', fillcolor:'rgba(255,165,0,0.3)',
+            line:{width:0}, name:'Thuế thu được'
+          },
+          {
+            x:[Qeq, (100-20)/3, Qeq], y:[Ps, (20+(100-20)/3), Pb],
+            fill:'toself', fillcolor:'rgba(128,128,128,0.3)',
+            line:{width:0}, name:'Mất mát phúc lợi (DWL)'
+          },
+          document.getElementById('explain').innerHTML = `<b>Thuế t = ${t}</b><br>Before: Q=${Q0.toFixed(2)}, P=${P0.toFixed(2)}. After: Q=${Q1.toFixed(2)}, Pb=${Pb.toFixed(2)}, Pseller=${Pseller.toFixed(2)}.<br>Tax revenue ≈ ${taxRev.toFixed(2)}, DWL ≈ ${DWL.toFixed(2)}.`;
+}
+
+function renderExternality(){
+  const Qmax = +QmaxEl().value;
+  const n=400; const Q = linspace(n,Qmax);
+  const Pd = makeFn(document.getElementById('demandInput').value);
+  const MPC = makeFn(document.getElementById('supplyInput').value);
+  const ext = +document.getElementById('extInput').value;
+  const MSC = q => MPC(q) + ext;
+
+  const PdY = Q.map(q=>Pd(q)); const MPCY = Q.map(q=>MPC(q)); const MSCY = Q.map(q=>MSC(q));
+  const eqPriv = solveEq(Pd, MPC, Qmax);
+  const eqSoc = solveEq(Pd, MSC, Qmax);
+  if(!eqPriv || !eqSoc){ document.getElementById('explain').innerText='Không tìm thấy cân bằng trong phạm vi'; plotUpdate([],{}); return; }
+
+  // Draw lines + external cost area (vertical between MPC and MSC from Qsoc..Qpriv)
+  const traceMB = { x:Q, y:PdY, mode:'lines', name:'MB (Demand)', line:{color:'#2563eb'} };
+  const traceMPC = { x:Q, y:MPCY, mode:'lines', name:'MPC', line:{color:'#dc2626'} };
+  const traceMSC = { x:Q, y:MSCY, mode:'lines', name:'MSC', line:{color:'#16a34a',dash:'dash'} };
+
+  const xRect = [eqSoc.Q, eqPriv.Q, eqPriv.Q, eqSoc.Q, eqSoc.Q];
+  const yRect = [MPC(eqSoc.Q), MPC(eqPriv.Q), MSC(eqPriv.Q), MSC(eqSoc.Q), MPC(eqSoc.Q)];
+  const extArea = { x:xRect, y:yRect, name:'External cost', fill:'toself', fillcolor:'rgba(34,197,94,0.22)', line:{width:0}, hoverinfo:'skip' };
+
+  const traces = [traceMB, traceMPC, traceMSC, extArea];
+  const layout = { xaxis:{title:'Quantity (Q)',range:[0,Qmax]}, yaxis:{title:'Price / Cost'}, legend:{orientation:'h'}, margin:{t:10} };
+  plotUpdate(traces, layout);
+
+  document.getElementById('explain').innerHTML = `<b>External cost = ${ext}</b><br>Private Q = ${eqPriv.Q.toFixed(2)}, Social Q = ${eqSoc.Q.toFixed(2)}.<br>Chính phủ có thể áp thuế Pigouvian ≈ ${ext} để chuyển MPC → MSC.`;
+}
+
+function renderMonopoly(){
+  const Qmax = +QmaxEl().value;
+  const n=400; const Q = linspace(n,Qmax);
+  const Pd = makeFn(document.getElementById('demandInput').value);
+  const MC = makeFn(document.getElementById('mcInput').value || document.getElementById('supplyInput').value);
+
+  // compute MR numerically: TR = P(Q)*Q, MR = dTR/dQ
+  const PdY = Q.map(q=>Pd(q));
+  const TR = Q.map((q,i)=>PdY[i]*q);
+  const MR = TR.map((t,i)=> {
+    if(i===0) return (TR[1]-TR[0])/(Q[1]-Q[0]);
+    return (TR[i]-TR[i-1])/(Q[i]-Q[i-1]);
+  });
+  const MRtrace = { x:Q, y:MR, mode:'lines', name:'MR', line:{color:'#6d28d9',dash:'dash'} };
+  const Dtrace = { x:Q, y:PdY, mode:'lines', name:'Demand', line:{color:'#2563eb'} };
+  const MCtrace = { x:Q, y:Q.map(q=>MC(q)), mode:'lines', name:'MC', line:{color:'#dc2626'} };
+
+  // find monopoly quantity where MR = MC (approx)
+  let Qm=0, Pm=0, Qc=0, Pc=0;
+  for(let i=0;i<Q.length-1;i++){
+    const v1 = MR[i]-MC(Q[i]);
+    const v2 = MR[i+1]-MC(Q[i+1]);
+    if(v1*v2<0){ const t = Math.abs(v1)/(Math.abs(v1)+Math.abs(v2)); Qm = Q[i]+t*(Q[i+1]-Q[i]); Pm = Pd(Qm); break; }
+  }
+  // competitive equilibrium where Demand = MC
+  for(let i=0;i<Q.length-1;i++){
+    const v1 = PdY[i]-MC(Q[i]);
+    const v2 = PdY[i+1]-MC(Q[i+1]);
+    if(v1*v2<0){ const t = Math.abs(v1)/(Math.abs(v1)+Math.abs(v2)); Qc = Q[i]+t*(Q[i+1]-Q[i]); Pc = Pd(Qc); break; }
+  }
+
+  // DWL area polygon
+  const dwlX = [Qm, Qc, Qc, Qm, Qm];
+  const dwlY = [MC(Qm), MC(Qc), Pc, Pm, MC(Qm)];
+  const dwlArea = { x:dwlX, y:dwlY, name:'DWL (Monopoly)', fill:'toself', fillcolor:'rgba(107,114,128,0.28)', line:{width:0}, hoverinfo:'skip' };
+
+  const traces = [Dtrace, MRtrace, MCtrace, dwlArea];
+  const layout = { xaxis:{title:'Quantity (Q)',range:[0,Qmax]}, yaxis:{title:'Price (P)'}, legend:{orientation:'h'}, margin:{t:10} };
+  plotUpdate(traces, layout);
+
+  document.getElementById('explain').innerHTML = `Monopoly: Qm=${Qm.toFixed(2)}, Pm=${Pm.toFixed(2)} | Competitive: Qc=${Qc.toFixed(2)}, Pc=${Pc.toFixed(2)}.<br>Tam giác xám là DWL do giảm sản lượng dưới mức cạnh tranh.`;
+}
+
+/* ========== Controller ========== */
+function onModelChange(){
+  const m = document.getElementById('modelSelect').value;
+  document.getElementById('taxControls').style.display = (m==='tax' ? 'block':'none');
+  document.getElementById('extControls').style.display = (m==='externality' ? 'block':'none');
+  document.getElementById('monopolyControls').style.display = (m==='monopoly' ? 'block':'none');
+}
+function renderCurrent(){
+  const m = document.getElementById('modelSelect').value;
+  try{
+    if(m==='market') renderMarket();
+    else if(m==='tax') renderTax();
+    else if(m==='externality') renderExternality();
+    else if(m==='monopoly') renderMonopoly();
+  }catch(err){
+    document.getElementById('explain').innerText = 'Lỗi: ' + err.message;
+    console.error(err);
+  }
+}
+function resetDefaults(){
+  document.getElementById('demandInput').value = '30 - 2*Q';
+  document.getElementById('supplyInput').value = '5 + Q';
+  document.getElementById('taxInput').value = 5;
+  document.getElementById('extInput').value = 5;
+  document.getElementById('mcInput').value = '5 + 0.5*Q';
+  renderCurrent();
+}
+function downloadPlot(){
+  Plotly.toImage(plotId, {format:'png',width:1200,height:700}).then(function(url){
+    const a = document.createElement('a'); a.href = url; a.download='plot.png'; a.click();
+  });
+}
+function copyConfig(){
+  const cfg = {
+    demand: document.getElementById('demandInput').value,
+    supply: document.getElementById('supplyInput').value,
+    tax: document.getElementById('taxInput').value,
+    ext: document.getElementById('extInput').value,
+    mc: document.getElementById('mcInput').value,
+    Qmax: document.getElementById('Qmax').value,
+    model: document.getElementById('modelSelect').value
+  };
+  navigator.clipboard?.writeText(JSON.stringify(cfg, null, 2));
+  alert('Đã copy cấu hình mẫu vào clipboard.');
+}
+
+/* ========== Init ========== */
+document.addEventListener('DOMContentLoaded', ()=>{ resetDefaults(); });
+</script>
+
+  <script>
+    const Q = Array.from({length: 51}, (_, i) => i);
+    
+    // Hàm vẽ lại đồ thị
+    function draw(model) {
+      let data = [];
+      let explain = "";
+
+      if (model === 'market') {
+        const D = Q.map(q => 100 - 2*q);
+        const S = Q.map(q => 20 + q);
+        const Qeq = (100 - 20) / (1 + 2);
+        const Peq = 20 + Qeq;
+
+        data = [
+          {x: Q, y: D, mode:'lines', name:'Cầu (D)', line:{color:'red'}},
+          {x: Q, y: S, mode:'lines', name:'Cung (S)', line:{color:'blue'}},
+          {
+            x:[0,Qeq,Qeq,0], y:[Peq,Peq,100,100],
+            fill:'toself', fillcolor:'rgba(255,0,0,0.2)',
+            line:{width:0}, name:'Thặng dư tiêu dùng (CS)'
+          },
+          {
+            x:[0,Qeq,Qeq,0], y:[20,20,Peq,Peq],
+            fill:'toself', fillcolor:'rgba(0,0,255,0.2)',
+            line:{width:0}, name:'Thặng dư sản xuất (PS)'
+          },
+          {x:[Qeq], y:[Peq], mode:'markers+text',
+           text:['Cân bằng (Qe, Pe)'], textposition:'top center',
+           marker:{color:'black', size:8}, name:'Cân bằng'}
+        ];
+
+        explain = `
+        <h3>Thị trường cạnh tranh</h3>
+        <p>Ở mức giá cân bằng <b>Pe</b> và lượng cân bằng <b>Qe</b>, 
+        thị trường đạt hiệu quả phân bổ: không ai có thể cải thiện mà không làm ai khác tệ đi.</p>
+        <ul>
+          <li><b>Đường Cầu (D):</b> thể hiện mức giá người tiêu dùng sẵn sàng trả.</li>
+          <li><b>Đường Cung (S):</b> thể hiện chi phí biên của nhà sản xuất.</li>
+          <li><b>Thặng dư tiêu dùng (CS)</b> và <b>thặng dư sản xuất (PS)</b> là tổng phúc lợi xã hội.</li>
+        </ul>`;
+      }
+
+      else if (model === 'tax') {
+        const D = Q.map(q => 100 - 2*q);
+        const S = Q.map(q => 20 + q);
+        const tax = 20;
+
+        // Cung sau thuế
+        const S_tax = Q.map(q => 20 + q + tax);
+        const Qeq = (100 - 20 - tax) / (1 + 2);
+        const Pb = 20 + Qeq + tax;
+        const Ps = 20 + Qeq;
+
+        data = [
+          {x: Q, y: D, mode:'lines', name:'Cầu (D)', line:{color:'red'}},
+          {x: Q, y: S, mode:'lines', name:'Cung (S)', line:{color:'blue'}},
+          {x: Q, y: S_tax, mode:'lines', name:'Cung sau thuế (S+tax)', line:{color:'orange', dash:'dot'}},
+          {
+            x:[0,Qeq,Qeq,0], y:[Ps,Pb,Pb,Ps],
+            fill:'toself', fillcolor:'rgba(255,165,0,0.3)',
+            line:{width:0}, name:'Thuế thu được'
+          },
+          {
+            x:[Qeq, (100-20)/3, Qeq], y:[Ps, (20+(100-20)/3), Pb],
+            fill:'toself', fillcolor:'rgba(128,128,128,0.3)',
+            line:{width:0}, name:'Mất mát phúc lợi (DWL)'
+          },
+          {x:[Qeq], y:[Ps], mode:'markers+text', text:['Qe (sau thuế)'],
+           textposition:'top right', marker:{color:'black', size:8}}
+        ];
+
+        explain = `
+        <h3>Thuế và mất mát phúc lợi (DWL)</h3>
+        <p>Việc áp thuế làm tăng giá bán (<b>Pb</b>) và giảm giá nhận được của người bán (<b>Ps</b>), 
+        đồng thời giảm lượng giao dịch xuống <b>Qt</b>.</p>
+        <ul>
+          <li><b>Vùng cam:</b> Thuế thu được (Chính phủ).</li>
+          <li><b>Vùng xám:</b> Mất mát phúc lợi xã hội (Deadweight Loss).</li>
+          <li>Tổng phúc lợi sau thuế giảm so với trước thuế.</li>
+        </ul>`;
+      }
+
+      else if (model === 'externality') {
+        const D = Q.map(q => 100 - 2*q);
+        const S_private = Q.map(q => 20 + q);
+        const S_social = Q.map(q => 30 + q); // chi phí xã hội cao hơn
+
+        const Qprivate = (100 - 20) / 3;
+        const Pprivate = 20 + Qprivate;
+        const Qsocial = (100 - 30) / 3;
+        const Psocial = 30 + Qsocial;
+
+        data = [
+          {x: Q, y: D, mode:'lines', name:'Cầu (D)', line:{color:'red'}},
+          {x: Q, y: S_private, mode:'lines', name:'Cung tư nhân (S_private)', line:{color:'blue'}},
+          {x: Q, y: S_social, mode:'lines', name:'Chi phí xã hội (S_social)', line:{color:'green', dash:'dot'}},
+          {
+            x:[Qsocial,Qprivate,Qprivate,Qsocial],
+            y:[Psocial, Pprivate, Psocial, Psocial],
+            fill:'toself', fillcolor:'rgba(0,255,0,0.2)',
+            line:{width:0}, name:'Chi phí ngoại tác'
+          }
+        ];
+
+        explain = `
+        <h3>Ngoại tác tiêu cực</h3>
+        <p>Khi có ngoại tác tiêu cực (ví dụ ô nhiễm), chi phí xã hội cao hơn chi phí tư nhân. 
+        Thị trường tư nhân sản xuất ở mức <b>Qprivate</b> lớn hơn mức hiệu quả xã hội <b>Qsocial</b>.</p>
+        <ul>
+          <li><b>Đường xanh:</b> Chi phí xã hội biên (MSC).</li>
+          <li>Phần tô xanh lá cây: tổn thất ngoại tác.</li>
+          <li>Giải pháp: thuế Pigou hoặc quy định hạn ngạch để giảm sản lượng về Qsocial.</li>
+        </ul>`;
+      }
+
+      // Cập nhật đồ thị
+      const layout = {
+        xaxis: {title: 'Số lượng (Q)', range: [0, 50]},
+        yaxis: {title: 'Giá (P)', range: [0, 120]},
+        legend: {x: 0.65, y: 1},
+        margin: {t: 20}
+      };
+      Plotly.newPlot('plot', data, layout);
+      document.getElementById('explain').innerHTML = explain;
+    }
+
+    // Tự động vẽ mô hình đầu tiên khi mở trang
+    draw('market');
+  </script>
+</body>
+</html>
